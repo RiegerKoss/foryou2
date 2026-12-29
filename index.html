@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>For You ❤️</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{
+ background:#000;
+ width:100vw;height:100dvh;
+ overflow:hidden;
+ display:flex;
+ justify-content:center;
+ align-items:center;
+ font-family:Georgia,serif;
+}
+.scene{
+ width:100%;height:100%;
+ display:flex;
+ align-items:center;
+ justify-content:center;
+ flex-direction:column;
+}
+h2{
+ color:#ead9e3;
+ font-size:17px;
+ font-weight:normal;
+ letter-spacing:2px;
+ margin-bottom:12px;
+ text-shadow:0 0 12px #ff4d9b;
+}
+canvas{
+ width:min(96vw,600px);
+ height:min(96vw,600px);
+ max-height:80vh;
+}
+</style>
+</head>
+<body>
+<div class="scene">
+ <h2>For you:</h2>
+ <canvas id="flower"></canvas>
+</div>
+
+<script>
+const canvas=document.getElementById("flower");
+const ctx=canvas.getContext("2d");
+
+let W,H,cx,cy,scale;
+let words=[];
+let start=performance.now();
+
+const TAU=Math.PI*2;
+
+// Проверка нахождения точки внутри эллиптического лепестка
+function insidePetal(x,y,a,dist,len,width){
+ const px=x-Math.cos(a)*dist;
+ const py=y-Math.sin(a)*dist;
+
+ const u=px*Math.cos(a)+py*Math.sin(a);
+ const v=-px*Math.sin(a)+py*Math.cos(a);
+
+ return (u*u)/(len*len)+(v*v)/(width*width)<1;
+}
+
+// Форма розы из перекрывающихся лепестков
+function insideRose(x,y){
+ const layers=[
+  {n:9,r:67,l:70,w:35,off:0},
+  {n:8,r:47,l:66,w:34,off:.35},
+  {n:7,r:29,l:54,w:30,off:.1},
+  {n:6,r:13,l:39,w:25,off:.45}
+ ];
+
+ for(let L=0;L<layers.length;L++){
+  const p=layers[L];
+
+  for(let i=0;i<p.n;i++){
+   const a=TAU*i/p.n+p.off;
+   if(insidePetal(x,y,a,p.r,p.l,p.w)){
+    return L;
+   }
+  }
+ }
+
+ // Центральная часть цветка
+ if(Math.sqrt(x*x+y*y)<14)return 4;
+
+ return -1;
+}
+
+function rand(n){
+ const v=Math.sin(n*127.1+311.7)*43758.5453;
+ return v-Math.floor(v);
+}
+
+function createFlower(){
+ words=[];
+
+ for(let y=-145;y<=145;y+=5.1){
+  for(let x=-145;x<=145;x+=5.1){
+
+   const layer=insideRose(x,y);
+   if(layer<0)continue;
+
+   const seed=rand(x*17+y*31+layer*91);
+   const angle=Math.atan2(y,x);
+   const radius=Math.hypot(x,y);
+
+   // Разнообразие оттенков, как в видео
+   let color;
+
+   const shade=rand(x*3-y*7+layer*41);
+
+   if(shade<.17) color="#fff4fa";
+   else if(shade<.32) color="#ffc4df";
+   else if(shade<.56) color="#ff62ae";
+   else if(shade<.77) color="#e72c87";
+   else if(shade<.91) color="#a90d57";
+   else color="#700b42";
+
+   // Светлые участки создают объём лепестков
+   const highlight=
+    Math.sin(angle*5+radius*.035+layer)*.5+
+    Math.cos(angle*3-radius*.025)*.3;
+
+   if(highlight>.48)color="#fff0f8";
+
+   words.push({
+    x,y,color,
+    layer,
+    seed,
+    angle,
+    radius,
+    phase:seed*TAU,
+    delay:radius*.005+seed*.5
+   });
+  }
+ }
+}
+
+function resize(){
+ const rect=canvas.getBoundingClientRect();
+ const dpr=Math.min(devicePixelRatio||1,2);
+
+ W=rect.width;
+ H=rect.height;
+
+ canvas.width=W*dpr;
+ canvas.height=H*dpr;
+
+ ctx.setTransform(dpr,0,0,dpr,0,0);
+
+ cx=W/2;
+ cy=H/2;
+ scale=Math.min(W,H)/330;
+
+ createFlower();
+}
+
+function draw(now){
+ const t=(now-start)/1000;
+
+ ctx.clearRect(0,0,W,H);
+
+ // Первое появление цветка и бесконечная пульсация
+ const intro=Math.min(1,t/3.5);
+ const pulse=1+Math.sin(t*1.35)*.018;
+ const breathing=1+Math.sin(t*.55)*.012;
+
+ const growth=intro*pulse*breathing;
+
+ ctx.save();
+ ctx.translate(cx,cy);
+
+ const rotation=Math.sin(t*.28)*.035;
+ ctx.rotate(rotation);
+ ctx.scale(scale*growth,scale*growth);
+
+ // Мягкое свечение
+ const glow=ctx.createRadialGradient(0,0,5,0,0,150);
+ glow.addColorStop(0,"rgba(255,20,110,.20)");
+ glow.addColorStop(.55,"rgba(210,0,75,.09)");
+ glow.addColorStop(1,"rgba(0,0,0,0)");
+
+ ctx.fillStyle=glow;
+ ctx.beginPath();
+ ctx.arc(0,0,150,0,TAU);
+ ctx.fill();
+
+ // Все элементы постепенно появляются
+ for(const p of words){
+
+  const appear=Math.max(0,Math.min(1,
+   (t-p.delay-.2)/1.2
+  ));
+
+  if(appear<=0)continue;
+
+  const wave=Math.sin(t*1.1+p.phase)*.65;
+  const x=p.x+Math.cos(p.angle)*wave;
+  const y=p.y+Math.sin(p.angle)*wave;
+
+  const shimmer=.75+.25*Math.sin(t*2.2+p.phase);
+
+  ctx.globalAlpha=appear*shimmer;
+  ctx.fillStyle=p.color;
+
+  // Микротекст вместо обычных лепестков
+  const size=3.7+p.seed*.45;
+  ctx.font=`bold ${size}px Arial`;
+  ctx.textAlign="center";
+  ctx.textBaseline="middle";
+
+  ctx.fillText("for you",x,y);
+ }
+
+ ctx.globalAlpha=1;
+ ctx.restore();
+
+ requestAnimationFrame(draw);
+}
+
+window.addEventListener("resize",resize);
+resize();
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
